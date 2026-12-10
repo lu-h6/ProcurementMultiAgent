@@ -214,8 +214,12 @@ async def test_mcp_order_update():
             _require(updated["orderDetail"][0]["partId"] == detail["partId"], "明细更新未生效")
             # 场景 2：仅改备注，不传编号、下单时间、明细或审核状态。
             remark = "仅更新测试备注"
+            original_order_number = updated["orderNumber"]
+            original_order_time = updated["orderTime"]
             updated = await call("order_update", {"order_id": order_id, "remark": remark})
             _require(updated["id"] == order_id and updated["remark"] == remark, "备注更新未生效")
+            _require(updated["orderNumber"] == original_order_number, "局部更新错误覆盖订单编号")
+            _require(updated["orderTime"] == original_order_time, "局部更新错误覆盖下单时间")
             return updated
 
 

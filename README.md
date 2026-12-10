@@ -2,31 +2,31 @@
 
 ## 安装与启动
 
-使用 Python 3.11–3.13（当前验证环境为 3.12）和 Node.js。在项目根目录运行：
+使用 Python 3.11–3.13（当前验证环境为 3.12）、[uv](https://docs.astral.sh/uv/) 和 Node.js。在项目根目录运行：
 
 ```shell
-python -m pip install -r requirements.txt
+uv sync --locked
 npm --prefix frontend install
 ```
 
-依赖仅在 `pyproject.toml` 维护，`requirements.txt` 统一安装当前项目；
+依赖由 `pyproject.toml` 和 `uv.lock` 维护并锁定；`requirements.txt` 不作为标准安装入口。
 版本与已验证的 DeepAgents 0.7.18 环境对齐。技能脚本在沙箱中安装自己的依赖。
 复制 `.env.example` 为 `.env` 并填写模型密钥、MySQL 凭据和 `ANALYSIS_MCP_URL`；
 已有 `.env` 时直接编辑，避免覆盖已有凭据。博查联网搜索的 `BOCHA_API_KEY` 可选。
 模型名称、参数和沙箱设置分别在 `src/agent/config.py`、`src/agent/backends/sandbox_setup.py` 中维护。
 
-先启动 Java ERP 后端和 OpenSandbox Server，再在两个终端分别运行：
+先启动 Java ERP 后端和 OpenSandbox Server，再启动 ERP MCP，最后启动 Web。端口是统一配置：Java `8082`、ERP MCP `8000/mcp`、FastAPI `8090`、Vue `3000`。
 
 ```shell
-# ERP MCP 服务（项目根目录）
-PYTHONPATH=src python -m mcp_server.server_main
+# ERP MCP 服务（项目根目录，必须先于 Web）
+uv run --locked python -m mcp_server.server_main
 # Web 前后端（项目根目录）
-python start_web.py
+uv run --locked python start_web.py
 ```
 
-Web 启动器使用后端 8090、前端 3000。独立的命令行交互入口为
-`python src/test/agent_test.py`。MCP 工具的真实业务集成测试统一保留在
-`tests/test_all_tools.py`，需要手动运行。已移除引用不存在 graph 对象的旧 LangGraph CLI 配置。
+`JAVA_API_BASE_URL` 默认是 `http://localhost:8082/api`，`ERP_MCP_URL` 默认由 `MCP_HOST`、`MCP_PORT` 和 `MCP_PATH` 组成 `http://127.0.0.1:8000/mcp`。`start_web.py` 读取 `.env` 或同名进程环境变量中的 `BACKEND_PORT`、`FRONTEND_PORT`，默认分别为 8090、3000。独立的命令行交互入口为
+`uv run --locked python src/test/agent_test.py`。MCP 工具的真实业务集成测试统一保留在
+`src/test/test_all_tools.py`，需要手动运行。已移除引用不存在 graph 对象的旧 LangGraph CLI 配置。
 
 控制台默认输出启动摘要、沙箱生命周期和异常；在 `.env` 中设置 `LOG_LEVEL=DEBUG`
 可查看 MCP 加载、沙箱命令执行和文件同步细节。第三方库默认仅输出警告和错误。
@@ -51,9 +51,9 @@ MCP 内容和结构化 artifact 通过 ToolMessage 保留；参数/远端错误�
 
 ```shell
 # 离线：真实 LangChain MCP 适配器、26 类型、105 场景、文档示例及异常边界
-python -B src/test/test_chart_generator.py
+uv run --locked python -B src/test/test_chart_generator.py
 # 真实：读取 ANALYSIS_MCP_URL，调用全部场景并下载、解码、检查图片（需要 Pillow）
-python -B src/test/test_chart_live.py --output /tmp/chart-live
+uv run --locked python -B src/test/test_chart_live.py --output /tmp/chart-live
 ```
 
 `src/test/fixtures/chart_mcp_tools.json` 是当前服务的 27 个原始工具 schema 快照；
@@ -104,12 +104,12 @@ python -B src/test/test_chart_live.py --output /tmp/chart-live
 离线测试使用真实 NeMo 执行流程及模拟审查结果，验证调用链和失败处理，不代表检测准确率：
 
 ```shell
-python -B src/test/test_input_guard.py
+uv run --locked python -B src/test/test_input_guard.py
 ```
 
 ## Web 登录与注册
 
-运行 `python start_web.py` 后打开启动器显示的前端地址。首页提供登录、注册；
+运行 `uv run --locked python start_web.py` 后打开启动器显示的前端地址。首页提供登录、注册；
 首次使用需注册，注册成功会自动进入工作台。用户名为 2–32 位字母、数字、
 下划线或短横线，统一转为小写；密码为 8–128 位。没有默认账号或默认密码。
 
@@ -131,11 +131,11 @@ Agent 会话、前端展示消息和沙箱绑定存储到MySQL，配置统一读
 `MYSQL_PASSWORD` 设置，连接配置示例见 `.env.example`。MySQL 以项目 `.env` 为准；
 模型及 MCP 配置允许同名进程环境变量覆盖 `.env`。芯链业务库 `chip_supply_db` 不受影响。
 
-安装新增依赖并初始化（初始化脚本不启动模型、MCP 或沙箱）：
+同步项目依赖并初始化（初始化脚本不启动模型、MCP 或沙箱）：
 
 ```shell
-python -m pip install 'langgraph-checkpoint-mysql[aiomysql]==3.0.0'
-python -B scripts/init_mysql.py
+uv sync --locked
+uv run --locked python -B scripts/init_mysql.py
 ```
 
 后端启动时也会自动初始化。`MYSQL_AUTO_CREATE_DATABASE=false` 时需要提前创建
