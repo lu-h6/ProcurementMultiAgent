@@ -16,16 +16,17 @@ def _generate_order_number() -> str:
     return f"PO{today}{suffix}"
 
 
-def _prepare_request(data: dict) -> dict:
-    """填充默认值并序列化请求体：Decimal→float，date→ISO字符串"""
-    # 自动生成 orderNumber
-    if not data.get("orderNumber"):
-        data["orderNumber"] = _generate_order_number()
+def _prepare_request(data: dict, *, add_create_defaults: bool = False) -> dict:
+    """序列化请求体；仅创建订单时填充 orderNumber 和 orderTime 默认值。"""
+    if add_create_defaults:
+        # 自动生成 orderNumber
+        if not data.get("orderNumber"):
+            data["orderNumber"] = _generate_order_number()
 
-    # 默认 orderTime（格式：yyyy-MM-ddTHH:mm:ss.SSS，匹配后端 CustomLocalDateTimeDeserializer）
-    if not data.get("orderTime"):
-        now = datetime.now()
-        data["orderTime"] = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}"
+        # 默认 orderTime（格式：yyyy-MM-ddTHH:mm:ss.SSS，匹配后端 CustomLocalDateTimeDeserializer）
+        if not data.get("orderTime"):
+            now = datetime.now()
+            data["orderTime"] = now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}"
 
     # 递归序列化
     return _serialize_request(data)
@@ -104,7 +105,7 @@ def register_order_tools(mcp: FastMCP):
         if order_detail is not None:
             request_data["orderDetail"] = order_detail
 
-        request_data = _prepare_request(request_data)
+        request_data = _prepare_request(request_data, add_create_defaults=True)
 
         try:
             response = await http_client.post(
@@ -141,7 +142,7 @@ def register_order_tools(mcp: FastMCP):
         更新采购订单（PUT /orders/update/{id}）。
 
         orderDetail 为可选，传入则替换原有明细。
-        其他字段与创建订单格式一致。
+        仅更新显式传入的字段；未传入的字段（包括 orderNumber、orderTime）保持原值。
 
         Args:
             order_id: 订单 ID（路径参数，必填）
